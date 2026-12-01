@@ -11,6 +11,15 @@ PORT = int(os.environ.get("PORT", 8765))
 HOST = os.environ.get("HOST", "0.0.0.0")
 
 
+STATIC_FILES = {
+    "/logo.png": ("logo.png", "image/png"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/manifest.json": ("manifest.json", "application/manifest+json; charset=utf-8"),
+}
+
+
 class HabitHandler(BaseHTTPRequestHandler):
     def _send_json(self, data: dict, status: int = 200):
         body = json.dumps(data).encode("utf-8")
@@ -21,15 +30,25 @@ class HabitHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_file(self, file_path: str, content_type: str):
+        with open(file_path, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if self.path == "/" or self.path == "/index.html":
-            with open(HTML_PATH, "rb") as f:
-                body = f.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_file(HTML_PATH, "text/html; charset=utf-8")
+        elif self.path in STATIC_FILES:
+            filename, content_type = STATIC_FILES[self.path]
+            file_path = os.path.join(BASE_DIR, filename)
+            if os.path.exists(file_path):
+                self._send_file(file_path, content_type)
+            else:
+                self.send_error(404, "Not Found")
         elif self.path == "/api/state":
             try:
                 state = read_excel_state(XLSX_PATH)
