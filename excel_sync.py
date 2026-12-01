@@ -30,10 +30,13 @@ def read_excel_state(xlsx_path: str) -> dict:
         month = str(month) if month in MONTHS else "December"
 
         habits = []
+        calc_ws = wb["Calculations"] if "Calculations" in wb.sheetnames else None
         for idx in range(15):
             r = 18 + idx
             name = ws.cell(r, 2).value
             goal = ws.cell(r, 3).value
+            time_val = calc_ws.cell(2 + idx, 6).value if calc_ws is not None else ""
+            time_str = "" if time_val is None else str(time_val).strip()
             days = []
             for d in range(1, 32):
                 val = ws.cell(r, 3 + d).value
@@ -41,6 +44,7 @@ def read_excel_state(xlsx_path: str) -> dict:
             habits.append({
                 "name": "" if name is None else str(name),
                 "goal": int(goal) if isinstance(goal, (int, float)) else (30 if name else 0),
+                "time": time_str,
                 "days": days,
             })
 
@@ -53,6 +57,17 @@ def read_excel_state(xlsx_path: str) -> dict:
         }
 
 
+def _normalize_time(val) -> str:
+    if not val:
+        return ""
+    s = str(val).strip()
+    if len(s) == 5 and s[2] == ":":
+        hh, mm = s[:2], s[3:]
+        if hh.isdigit() and mm.isdigit() and 0 <= int(hh) <= 23 and 0 <= int(mm) <= 59:
+            return s
+    return ""
+
+
 def write_excel_state(state: dict, xlsx_path: str) -> dict:
     """Write the complete minimalist Excel Habit Tracker with native checkboxes, formulas, and line chart."""
     year = int(state.get("year", 2026))
@@ -62,8 +77,10 @@ def write_excel_state(state: dict, xlsx_path: str) -> dict:
     total_days = get_total_days(year, month)
     habits = state.get("habits", [])
     while len(habits) < 15:
-        habits.append({"name": "", "goal": 0, "days": [False] * 31})
+        habits.append({"name": "", "goal": 0, "time": "", "days": [False] * 31})
     habits = habits[:15]
+    for h in habits:
+        h["time"] = _normalize_time(h.get("time", ""))
 
     with _LOCK:
         dir_name = os.path.dirname(os.path.abspath(xlsx_path))
@@ -90,6 +107,9 @@ def write_excel_state(state: dict, xlsx_path: str) -> dict:
 
             calc.write("C1", "Day", calc_hdr)
             calc.write("D1", "Daily Ticks", calc_hdr)
+            calc.write("F1", "Reminder Time", calc_hdr)
+            for idx, h in enumerate(habits):
+                calc.write(f"F{2 + idx}", h.get("time", ""), calc_txt)
             for d in range(1, 32):
                 r = d + 1
                 col_ltr = xlsxwriter.utility.xl_col_to_name(2 + d)
@@ -98,6 +118,7 @@ def write_excel_state(state: dict, xlsx_path: str) -> dict:
 
             calc.set_column("A:A", 14)
             calc.set_column("C:D", 14)
+            calc.set_column("F:F", 15)
 
             # Formats
             title_fmt = wb.add_format({"font_name": FONT_NAME, "font_size": 16, "bold": True, "font_color": "#000000", "align": "left", "valign": "vcenter"})

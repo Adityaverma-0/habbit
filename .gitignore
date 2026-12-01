@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .DS_Store
 ~$*.xlsx
+vapid_keys.json
+push_subscriptions.json

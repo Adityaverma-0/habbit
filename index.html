@@ -224,8 +224,9 @@
       vertical-align: middle;
     }
 
-    .col-habit { width: 175px; }
-    .col-goal  { width: 54px; }
+    .col-habit { width: 165px; }
+    .col-goal  { width: 52px; }
+    .col-time  { width: 92px; }
     .col-day   { width: 28px; }
 
     .hdr-row th {
@@ -285,6 +286,102 @@
     .goal-input:focus {
       background: #f0f7fa;
       box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .time-cell {
+      border-right: 1px solid #e2e4e8;
+      padding: 0 3px !important;
+    }
+
+    .time-input {
+      width: 84px;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text);
+      padding: 2px;
+      border-radius: 3px;
+      text-align: center;
+    }
+
+    .time-input:focus {
+      background: #f0f7fa;
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .btn-alert-on {
+      background: #eef6f0;
+      color: #136f32;
+      border-color: #b7dfc2;
+    }
+
+    .btn-alert-on:hover {
+      background: #e1f1e5;
+      border-color: #8fd1a1;
+    }
+
+    .alarm-toast {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 9999;
+      background: #111111;
+      color: #ffffff;
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      display: none;
+      align-items: center;
+      gap: 12px;
+      max-width: 360px;
+    }
+
+    .alarm-toast.visible {
+      display: flex;
+    }
+
+    .alarm-toast-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .alarm-toast-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      margin-bottom: 2px;
+    }
+
+    .alarm-toast-sub {
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .alarm-toast-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .alarm-toast-btn {
+      border: none;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .alarm-toast-done {
+      background: #22c55e;
+      color: #052e16;
+    }
+
+    .alarm-toast-dismiss {
+      background: #334155;
+      color: #ffffff;
     }
 
     /* Native-looking Excel Checkbox */
@@ -412,8 +509,20 @@
         <span id="syncBadge" class="sync-badge">● Synced with Monthly_Habit_Tracker_Dashboard.xlsx</span>
       </div>
       <div class="actions">
+        <button class="btn" id="alertBtn" type="button" onclick="toggleAlerts()">🔔 Enable Alerts</button>
         <button class="btn" onclick="loadFromExcel()">↻ Reload from Excel</button>
         <a class="btn btn-primary" href="/api/download">⬇ Download .xlsx</a>
+      </div>
+    </div>
+
+    <div id="alarmToast" class="alarm-toast" role="alert" aria-live="assertive">
+      <div class="alarm-toast-body">
+        <div class="alarm-toast-title" id="alarmToastTitle">Habit Reminder</div>
+        <div class="alarm-toast-sub" id="alarmToastSub">Time for your habit</div>
+      </div>
+      <div class="alarm-toast-actions">
+        <button type="button" class="alarm-toast-btn alarm-toast-done" id="alarmToastDoneBtn">Mark Done</button>
+        <button type="button" class="alarm-toast-btn alarm-toast-dismiss" onclick="dismissAlarmToast()">Dismiss</button>
       </div>
     </div>
 
@@ -623,18 +732,18 @@
 
       // Build Habit Grid
       const grid = document.getElementById("habitGrid");
-      let gHtml = `<colgroup><col class="col-habit"><col class="col-goal">`;
+      let gHtml = `<colgroup><col class="col-habit"><col class="col-goal"><col class="col-time">`;
       for (let d = 1; d <= 31; d++) gHtml += `<col class="col-day">`;
       gHtml += `</colgroup>`;
 
-      gHtml += `<tr class="hdr-row"><th class="habit-cell">Habit</th><th class="goal-cell">Goal</th>`;
+      gHtml += `<tr class="hdr-row"><th class="habit-cell">Habit</th><th class="goal-cell">Goal</th><th class="time-cell">Time</th>`;
       for (let d = 1; d <= 31; d++) {
         const active = d <= totalDays;
         gHtml += `<th class="${active ? "" : "day-disabled"}">${active ? d : ""}</th>`;
       }
       gHtml += `</tr>`;
 
-      gHtml += `<tr class="sub-row"><th class="habit-cell" style="font-style:italic">Daily Habits</th><th class="goal-cell" style="font-style:italic">Target</th>`;
+      gHtml += `<tr class="sub-row"><th class="habit-cell" style="font-style:italic">Daily Habits</th><th class="goal-cell" style="font-style:italic">Target</th><th class="time-cell" style="font-style:italic">Optional</th>`;
       for (let d = 1; d <= 31; d++) {
         const active = d <= totalDays;
         gHtml += `<th class="${active ? "" : "day-disabled"}">${active ? getWeekdayLetter(year, month, d) : ""}</th>`;
@@ -645,6 +754,7 @@
         gHtml += `<tr>`;
         gHtml += `<td class="habit-cell"><input class="habit-input" type="text" value="${escapeHtml(h.name)}" placeholder="Add habit..." data-row="${rIdx}" /></td>`;
         gHtml += `<td class="goal-cell"><input class="goal-input" type="number" min="0" max="31" value="${h.goal || ""}" placeholder="0" data-row="${rIdx}" /></td>`;
+        gHtml += `<td class="time-cell"><input class="time-input" type="time" value="${escapeHtml(h.time || "")}" data-row="${rIdx}" title="Optional reminder time" /></td>`;
         for (let d = 0; d < 31; d++) {
           const active = d < totalDays;
           const checked = active && h.days[d];
@@ -658,9 +768,9 @@
 
       // Build Totals Row
       const totalsTbl = document.getElementById("totalsTable");
-      let tHtml = `<colgroup><col class="col-habit"><col class="col-goal">`;
+      let tHtml = `<colgroup><col class="col-habit"><col class="col-goal"><col class="col-time">`;
       for (let d = 1; d <= 31; d++) tHtml += `<col class="col-day">`;
-      tHtml += `</colgroup><tr><td class="lbl">Daily Completed</td><td>${totalGoal}</td>`;
+      tHtml += `</colgroup><tr><td class="lbl">Daily Completed</td><td>${totalGoal}</td><td></td>`;
       for (let d = 0; d < 31; d++) {
         tHtml += `<td>${d < totalDays ? dailyTotals[d] : ""}</td>`;
       }
@@ -718,6 +828,14 @@
           scheduleSave(400);
         });
       });
+
+      grid.querySelectorAll(".time-input").forEach(inp => {
+        inp.addEventListener("input", () => {
+          const r = parseInt(inp.dataset.row, 10);
+          state.habits[r].time = inp.value || "";
+          scheduleSave(300);
+        });
+      });
     }
 
     function updateDerivedOnly() {
@@ -751,6 +869,208 @@
         .replace(/"/g, "&quot;");
     }
 
+    // --- Habit Alarms & Web Push Notifications ---
+    let audioCtx = null;
+    let swRegistration = null;
+    const firedAlarms = new Set();
+
+    function unlockAudio() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playAlarmChime() {
+      try {
+        const ctx = unlockAudio();
+        if (!ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const now = ctx.currentTime;
+        [0, 0.55].forEach(offset => {
+          notes.forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + offset + i * 0.1);
+            gain.gain.setValueAtTime(0.001, now + offset + i * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.16, now + offset + i * 0.1 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + i * 0.1 + 0.22);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + offset + i * 0.1);
+            osc.stop(now + offset + i * 0.1 + 0.24);
+          });
+        });
+      } catch (_) {}
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    async function syncPushSubscription() {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+      if (Notification.permission !== "granted") return null;
+      try {
+        swRegistration = swRegistration || await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+        const keyRes = await fetch("/api/push/public-key");
+        const keyData = await keyRes.json();
+        if (!keyData.pushSupported || !keyData.publicKey) return null;
+
+        let sub = await swRegistration.pushManager.getSubscription();
+        if (!sub) {
+          sub = await swRegistration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+          });
+        }
+        await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subscription: sub.toJSON(),
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+            tzOffsetMinutes: new Date().getTimezoneOffset()
+          })
+        });
+        return sub;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function updateAlertButton() {
+      const btn = document.getElementById("alertBtn");
+      if (!btn) return;
+      if (!("Notification" in window)) {
+        btn.textContent = "🔔 In-Page Alerts";
+        return;
+      }
+      if (Notification.permission === "granted") {
+        btn.textContent = "🔔 Alerts On";
+        btn.classList.add("btn-alert-on");
+      } else if (Notification.permission === "denied") {
+        btn.textContent = "🔕 Alerts Blocked";
+        btn.classList.remove("btn-alert-on");
+      } else {
+        btn.textContent = "🔔 Enable Alerts";
+        btn.classList.remove("btn-alert-on");
+      }
+    }
+
+    async function toggleAlerts() {
+      unlockAudio();
+      if (!("Notification" in window)) {
+        playAlarmChime();
+        showAlarmToast("In-page alarm sound is active", "Keep this tab open for timed reminders.", -1);
+        return;
+      }
+      if (Notification.permission === "default") {
+        await Notification.requestPermission();
+      }
+      updateAlertButton();
+      if (Notification.permission === "granted") {
+        const sub = await syncPushSubscription();
+        playAlarmChime();
+        if (sub) {
+          fetch("/api/push/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: sub.endpoint })
+          }).catch(() => {});
+        } else {
+          new Notification("Habit Tracker Alerts Enabled", {
+            body: "You will be notified at your scheduled habit times.",
+            icon: "/icon-192.png",
+            tag: "habit-test"
+          });
+        }
+      } else if (Notification.permission === "denied") {
+        showAlarmToast("Browser notifications are blocked", "Enable notifications in your browser site settings.", -1);
+      }
+    }
+
+    function showAlarmToast(title, sub, habitIdx) {
+      const toast = document.getElementById("alarmToast");
+      document.getElementById("alarmToastTitle").textContent = title;
+      document.getElementById("alarmToastSub").textContent = sub;
+      const doneBtn = document.getElementById("alarmToastDoneBtn");
+      if (habitIdx >= 0 && state) {
+        doneBtn.style.display = "inline-block";
+        doneBtn.onclick = () => {
+          const now = new Date();
+          if (state.year === now.getFullYear() && state.month === MONTHS[now.getMonth()]) {
+            const dIdx = now.getDate() - 1;
+            if (dIdx >= 0 && dIdx < 31) {
+              state.habits[habitIdx].days[dIdx] = true;
+              render();
+              scheduleSave(80);
+            }
+          }
+          dismissAlarmToast();
+        };
+      } else {
+        doneBtn.style.display = "none";
+      }
+      toast.classList.add("visible");
+    }
+
+    function dismissAlarmToast() {
+      document.getElementById("alarmToast").classList.remove("visible");
+    }
+
+    function checkHabitAlarms() {
+      if (!state || !Array.isArray(state.habits)) return;
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const hhmm = `${hh}:${mm}`;
+      const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const isCurrentMonth = state.year === now.getFullYear() && state.month === MONTHS[now.getMonth()];
+      const todayIdx = now.getDate() - 1;
+
+      state.habits.forEach((h, idx) => {
+        if (!h.time || h.time !== hhmm) return;
+        const name = (h.name || "").trim();
+        if (!name) return;
+        if (isCurrentMonth && h.days && h.days[todayIdx]) return;
+
+        const key = `${dateStr}-${idx}-${hhmm}`;
+        if (firedAlarms.has(key)) return;
+        firedAlarms.add(key);
+
+        playAlarmChime();
+        showAlarmToast(`Habit Reminder: ${name}`, `Scheduled for ${hhmm}`, idx);
+
+        if ("Notification" in window && Notification.permission === "granted") {
+          try {
+            new Notification(`Habit Reminder: ${name}`, {
+              body: `Scheduled for ${hhmm}`,
+              icon: "/icon-192.png",
+              tag: `habit-${idx}-${dateStr}-${hhmm}`
+            });
+          } catch (_) {}
+        }
+      });
+    }
+
+    updateAlertButton();
+    if ("Notification" in window && Notification.permission === "granted") {
+      syncPushSubscription();
+    }
+    setInterval(checkHabitAlarms, 10000);
     loadFromExcel();
   </script>
 </body>
