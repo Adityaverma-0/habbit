@@ -226,7 +226,7 @@
 
     .col-habit { width: 165px; }
     .col-goal  { width: 52px; }
-    .col-time  { width: 92px; }
+    .col-time  { width: 124px; }
     .col-day   { width: 28px; }
 
     .hdr-row th {
@@ -293,8 +293,15 @@
       padding: 0 3px !important;
     }
 
+    .time-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
     .time-input {
-      width: 84px;
+      width: 78px;
       border: none;
       outline: none;
       background: transparent;
@@ -302,7 +309,7 @@
       font-size: 11.5px;
       font-weight: 600;
       color: var(--text);
-      padding: 2px;
+      padding: 2px 1px;
       border-radius: 3px;
       text-align: center;
     }
@@ -310,6 +317,31 @@
     .time-input:focus {
       background: #f0f7fa;
       box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .time-reset-btn {
+      border: 1px solid #d0d5dd;
+      background: #ffffff;
+      color: #444444;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+
+    .time-reset-btn:hover:not(:disabled) {
+      background: #fee2e2;
+      color: #b91c1c;
+      border-color: #fca5a5;
+    }
+
+    .time-reset-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
     }
 
     .btn-alert-on {
@@ -754,7 +786,7 @@
         gHtml += `<tr>`;
         gHtml += `<td class="habit-cell"><input class="habit-input" type="text" value="${escapeHtml(h.name)}" placeholder="Add habit..." data-row="${rIdx}" /></td>`;
         gHtml += `<td class="goal-cell"><input class="goal-input" type="number" min="0" max="31" value="${h.goal || ""}" placeholder="0" data-row="${rIdx}" /></td>`;
-        gHtml += `<td class="time-cell"><input class="time-input" type="time" value="${escapeHtml(h.time || "")}" data-row="${rIdx}" title="Optional reminder time" /></td>`;
+        gHtml += `<td class="time-cell"><div class="time-wrap"><input class="time-input" type="time" value="${escapeHtml(h.time || "")}" data-row="${rIdx}" title="Optional reminder time" /><button type="button" class="time-reset-btn" data-row="${rIdx}" ${h.time ? "" : "disabled"} title="Reset / remove reminder time for this task">Reset</button></div></td>`;
         for (let d = 0; d < 31; d++) {
           const active = d < totalDays;
           const checked = active && h.days[d];
@@ -833,7 +865,22 @@
         inp.addEventListener("input", () => {
           const r = parseInt(inp.dataset.row, 10);
           state.habits[r].time = inp.value || "";
+          const resetBtn = inp.parentElement.querySelector(".time-reset-btn");
+          if (resetBtn) resetBtn.disabled = !state.habits[r].time;
           scheduleSave(300);
+        });
+      });
+
+      grid.querySelectorAll(".time-reset-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const r = parseInt(btn.dataset.row, 10);
+          state.habits[r].time = "";
+          for (const key of Array.from(firedAlarms)) {
+            if (key.includes(`-${r}-`)) firedAlarms.delete(key);
+          }
+          dismissAlarmToast();
+          render();
+          scheduleSave(50);
         });
       });
     }
